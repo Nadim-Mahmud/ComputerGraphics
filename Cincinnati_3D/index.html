@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Project 3: Textured Model Viewer</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #26262b;
+                 font: 14px/1.4 system-ui, sans-serif; color: #eee; }
+    #canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #panel { position: absolute; top: 12px; left: 12px; padding: 10px 12px; min-width: 220px;
+             background: rgba(0, 0, 0, 0.55); border-radius: 6px; }
+    #panel .title { margin: 0 0 2px; font-size: 18px; font-weight: 600; }
+    #panel .dev { margin-bottom: 10px; font-size: 12px; color: #bbb; }
+    #panel .hint { margin-top: 8px; font-size: 12px; color: #bbb; }
+    #panel .credits { margin-top: 6px; max-width: 260px; font-size: 11px; color: #999; }
+    #panel .credits a { color: #9cf; }
+    #shader-panel { position: absolute; top: 12px; right: 12px; width: 230px; padding: 10px 12px;
+                    box-sizing: border-box; max-height: calc(100% - 24px); overflow-y: auto;
+                    background: rgba(0, 0, 0, 0.55); border-radius: 6px; font-size: 12px; }
+    #shader-panel h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+    #shader-panel select { width: 100%; margin-bottom: 8px; }
+    #shader-panel label { display: block; margin: 6px 0; }
+    #shader-panel label span { float: right; color: #9cf; font-variant-numeric: tabular-nums; }
+    #shader-panel input[type=range] { display: block; width: 100%; margin: 2px 0 0; }
+    #shader-panel input[type=color] { float: right; width: 40px; height: 18px; padding: 0; border: 0; background: none; }
+    #shader-panel .clock { margin: 2px 0 8px; font-size: 20px; font-weight: 600; color: #fc6;
+                           font-variant-numeric: tabular-nums; }
+    #shader-panel .tabs { display: flex; margin: -2px 0 10px; border-bottom: 1px solid #555; }
+    #shader-panel .tab { flex: 1; padding: 6px 0; font-size: 13px; font-weight: 600; cursor: pointer;
+                         color: #aaa; background: none; border: 0; border-bottom: 2px solid transparent; }
+    #shader-panel .tab.active { color: #fc6; border-bottom-color: #fc6; }
+    #shader-panel .buttons { display: flex; gap: 6px; margin-bottom: 6px; }
+    #shader-panel .buttons button { flex: 1; padding: 6px; font-size: 13px; cursor: pointer; }
+    #shader-panel hr { margin: 12px 0 10px; border: 0; border-top: 1px solid #555; }
+    #shader-panel button.wide { width: 100%; padding: 6px; font-size: 13px; cursor: pointer; }
+    #shader-panel .tip { margin-top: 8px; color: #ddd; }
+    #shader-panel .note { margin-top: 8px; color: #999; font-size: 11px; }
+    #shader-panel code { color: #fc6; }
+    #status { margin-top: 6px; font-size: 12px; color: #9cf; }
+    #error { position: absolute; inset: 0; margin: auto; width: min(560px, 90%); height: fit-content;
+             padding: 16px; background: #5a1d1d; border: 1px solid #c44; border-radius: 6px;
+             white-space: pre-wrap; font-family: ui-monospace, monospace; }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <div id="panel">
+    <h1 class="title">Downtown Cincinnati in 3D</h1>
+    <div class="dev">Dev: Nadim Mahmud</div>
+    <button id="reset-view" type="button">Reset</button>
+    <div id="status"></div>
+    <div class="hint">Drag: orbit · Shift/right-drag: pan · Wheel: zoom · R: reset</div>
+    <div class="credits">
+      Cincinnati: stylized procedural model of downtown and the Ohio River.
+    </div>
+
+  </div>
+
+  <div id="shader-panel">
+    <div class="tabs">
+      <button class="tab" type="button" data-level="2">Level 2</button>
+      <button class="tab" type="button" data-level="3">Level 3</button>
+      <button class="tab active" type="button" data-level="4">Level 4</button>
+    </div>
+
+    <div class="level" data-level="4">
+    <div class="clock">🕒 <span id="weather-clock">5:30 AM</span></div>
+    <div class="buttons">
+      <button id="weather-pause" type="button">⏸ Stop</button>
+      <button id="weather-restart" type="button">↻ Restart</button>
+    </div>
+    <button id="weather-rain" type="button" class="wide">🌧️ Start rain</button>
+    <label>Day length (seconds) <span id="weather-day-length-value"></span>
+      <input id="weather-day-length" type="range" min="20" max="180" step="5" value="60"></label>
+    <div class="tip">⚡ <b>Click the city</b> to strike it with lightning.</div>
+    <div class="note">Sun moves dawn → night; windows light up after dark; rain turns roads to mud.</div>
+    </div>
+
+    <div class="level" data-level="2" hidden>
+    <h2>Sun position</h2>
+    <label>X (west − / east +) <span id="sun-x-value"></span>
+      <input id="sun-x" type="range" min="-2" max="2" step="0.05" value="-1"></label>
+    <label>Y (down − / up +) <span id="sun-y-value"></span>
+      <input id="sun-y" type="range" min="-0.5" max="2" step="0.05" value="1.15"></label>
+    <label>Z (north − / south +) <span id="sun-z-value"></span>
+      <input id="sun-z" type="range" min="-2" max="2" step="0.05" value="0.7"></label>
+    <div class="note">The city fits in −1..1. Light shines from the sun toward the center.
+      Below Y = 0 the sun has set and only ambient light remains.</div>
+    </div>
+
+    <div class="level" data-level="3" hidden>
+    <h2>Shader</h2>
+    <select id="shader-mode">
+      <option value="lit" selected>Plain lit (Blinn-Phong)</option>
+      <option value="mud">1. Muddy roads (black → color)</option>
+      <option value="nearest">2. Nearest vertex color</option>
+    </select>
+
+    <div class="params" data-mode="lit">
+      Texture lit by the sun: ambient + diffuse + specular.
+    </div>
+
+    <div class="params" data-mode="mud" hidden>
+      <label>Road color <input id="mud-color" type="color" value="#6b4a2b"></label>
+      <label>Darkness threshold <span id="mud-threshold-value"></span>
+        <input id="mud-threshold" type="range" min="0" max="1" step="0.01" value="0.33"></label>
+      <label>Gray tolerance <span id="mud-gray-value"></span>
+        <input id="mud-gray" type="range" min="0" max="0.5" step="0.01" value="0.07"></label>
+      <div class="note">Dark, gray texels (roads, bridge decks) are repainted.</div>
+    </div>
+
+    <div class="params" data-mode="nearest" hidden>
+      <label>Nearest-vertex blend <span id="nearest-blend-value"></span>
+        <input id="nearest-blend" type="range" min="0" max="1" step="0.01" value="1"></label>
+      <label>Vertex dot size <span id="nearest-dot-size-value"></span>
+        <input id="nearest-dot-size" type="range" min="0" max="0.3" step="0.01" value="0.06"></label>
+      <label>Dot color <input id="nearest-dot-color" type="color" value="#ffffff"></label>
+      <div class="note">Each pixel uses the texture color at its closest triangle corner.</div>
+    </div>
+    </div>
+
+  </div>
+
+  <div id="error" hidden></div>
+
+  <!-- gl-matrix is a classic script: it runs first and creates the global `glMatrix`.
+       Module scripts (below) always run after classic scripts like this one. -->
+  <script src="lib/gl-matrix-min.js"></script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
