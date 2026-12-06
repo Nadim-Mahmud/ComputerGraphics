@@ -11,9 +11,7 @@ A textured 3D model of downtown Cincinnati and the Ohio River, rendered with Web
 
 ## Overview
 
-Cincinnati_3D loads a textured triangle mesh (OBJ + PNG texture) of downtown Cincinnati and draws it with WebGL2. The model has ~51,750 triangles and ~68,549 vertices: hills, the Ohio River, bridges, the stadium, and the downtown towers.
-
-The scene is built up in three levels (tabs). Each level adds one computer graphics idea:
+Cincinnati_3D loads a textured triangle mesh (OBJ + PNG texture) of downtown Cincinnati and draws it with WebGL2. The scene is built up in three levels (tabs). Each level adds one computer graphics idea:
 
 - Loading an OBJ mesh and texture, de-indexing, computing normals
 - Orbit camera: orbit, pan, zoom
@@ -24,7 +22,15 @@ The scene is built up in three levels (tabs). Each level adds one computer graph
 - Animated light: sun path, moon, day/night colors
 - GPU particles (rain), additive blending (lightning, shockwave)
 
-Startup, loading and the render loop are in [main.js](main.js). The weather show is in [weather.js](weather.js). Shaders are in [shaders/](shaders/).
+---
+
+## How the Model Was Made
+
+I started from a satellite image of downtown Cincinnati and the Ohio River. Then I asked Claude to generate a 3D model (OBJ) and a matching texture of downtown Cincinnati from it: terrain and hills, the river, the bridges, the stadium and the downtown towers.
+
+<img src="models/cincinnati/preview_aerial.png" alt="Generated model, aerial preview" style="max-height: 300px; width: auto;">
+<img src="models/cincinnati/preview_west_bridge.png" alt="Generated model, west bridge preview" style="max-height: 300px; width: auto;">
+
 
 ---
 
@@ -36,7 +42,7 @@ Three levels, switched with the tabs in the top-right panel. The page opens on *
 | ----- | ----------- |
 | L2    | Sun position: place the sun with **X, Y, Z** sliders. Light shines from the sun toward the center. Below Y = 0 the sun has set and only ambient light remains |
 | L3    | Shader modes: pick a fragment shader from the dropdown (Plain lit, Muddy roads, Nearest vertex) and tune its parameters. Sun stays still |
-| L4    | Weather show: sun moves dawn → night, windows light up after dark, rain turns roads to mud, click calls down lightning |
+| L4    | Weather show: sun moves dawn -> night, windows light up after dark, rain turns roads to mud, click calls down lightning |
 
 ### Level 2: Sun position
 
@@ -86,8 +92,8 @@ Dawn (6 AM, moon still up, sun rising), noon, night (city lights).
 | Mouse wheel | Zoom |
 | R or **Reset** | Reset current level |
 | Short click on city (L4) | Lightning strike |
-| **⏸ Stop / ▶ Start** (L4) | Pause / resume the sun |
-| **↻ Restart** (L4) | Back to 5:30 AM, dry, no rain |
+| **Stop /  Start** (L4) | Pause / resume the sun |
+| **Restart** (L4) | Back to 5:30 AM, dry, no rain |
 | **🌧️ Rain** (L4) | Start / stop rain |
 
 ---
@@ -96,7 +102,7 @@ Dawn (6 AM, moon still up, sun rising), noon, night (city lights).
 
 **Loading pipeline:** [obj-loader.js](obj-loader.js) parses the OBJ: triangulates faces, de-indexes, computes normals, centers and scales the model into [-1, 1]. Texture loaded as image, uploaded with `createTexture`. Coordinates: +x east, +y up, +z south.
 
-**Transform pipeline:** Each vertex goes **model → world → camera → clip** in `shaders/basic.vert` with `uModel`, `uView`, `uProjection`. Normals use `uNormalMatrix`. Perspective projection with 45° field of view. [helpers.js](helpers.js) has the orbit camera.
+**Transform pipeline:** Each vertex goes **model > world > camera > clip** in `shaders/basic.vert` with `uModel`, `uView`, `uProjection`. Normals use `uNormalMatrix`. Perspective projection with 45° field of view. [helpers.js](helpers.js) has the orbit camera.
 
 **Blinn-Phong lighting:** `color = ambient + diffuse + specular`. One directional light (sun). Half-vector `H = normalize(L + V)` for specular. Material shininess 30, specular 0.25. Sun drawn as a glowing disc (`shaders/sun.*`).
 
@@ -106,44 +112,13 @@ Shared uniforms (every mode): `uModel`, `uView`, `uProjection`, `uNormalMatrix`,
 
 **Barycentric coordinates:** `splitTriangles` in [main.js](main.js) gives every triangle its own three vertices and adds `aBarycentric` (location 3) plus the UVs of all three corners, `aTriUV01` (location 4) and `aTriUV2` (location 5). Fragment shader uses barycentric weights to find the nearest corner (nearest-vertex mode, strike glitch).
 
-**Sun path:** Sun angle from hour of day, max elevation 45°. Moon on opposite side. Daylight, low-sun warmth and overcast computed with smoothstep and blended into light / ambient color. Day gets 80% of the cycle, night 20%.
 
 **Rain:** 4000 drops, animated fully in the vertex shader (`shaders/rain.*`) from `uTime`. Rain fades in over 2 s, roads get wet in 6 s, dry in 12 s.
-
-**Lightning:** Jagged bolt path with branches built on the CPU, drawn as camera-facing ribbons (`shaders/bolt.*`). `shaders/strike.frag` is an additive pass drawn over the city after each strike: shockwave ring, crackling tower, bolt light (`uStrikePosition`, `uStrikeAge`, `uFlash`).
-
----
-
-## Files
-
-| File | What it does |
-| ---- | ------------ |
-| [main.js](main.js) | Startup, loading, levels, UI, render loop |
-| [weather.js](weather.js) | Level 4: sun path, rain, lightning |
-| [obj-loader.js](obj-loader.js) | OBJ parser: triangulation, de-indexing, normals, centering |
-| [helpers.js](helpers.js) | Shader, buffer, texture helpers; orbit camera |
-| [index.html](index.html) | Page layout and control panels |
-| `shaders/basic.vert`, `basic.frag` | Transform + Blinn-Phong lighting |
-| `shaders/sun.*` | Sun / moon disc |
-| `shaders/mud-roads.frag`, `nearest-vertex.frag`, `weather.frag` | Effect shaders |
-| `shaders/rain.*`, `bolt.*`, `strike.frag` | Rain, lightning bolt, strike overlay |
-| `lib/gl-matrix-min.js` | [gl-matrix](https://glmatrix.net/) 3.4.3 math library |
-| `models/cincinnati/` | Model (OBJ) and texture |
-
----
-
-## Troubleshooting
-
-- **Red error box:** read it first; usually names file or shader line at fault. More detail in browser console (F12).
-- **"Could not fetch …":** page opened as `file://`. Use a local server (above).
-- **Shader changes don't show:** hard reload (Cmd+Shift+R / Ctrl+Shift+R).
-- **Model is magenta:** model has no texture coordinates, fallback color used.
-
 ---
 
 ## Future Work
 
-- Shadows from buildings (shadow mapping).
+- Shadows from buildings.
 - Real sky: gradient / skybox that follows sun, instead of dark background.
 - Rain splashes and puddle reflections on roads.
 - Clouds that cover the sun during rain.
@@ -153,5 +128,5 @@ Shared uniforms (every mode): `uModel`, `uView`, `uProjection`, `uNormalMatrix`,
 
 ## Credits
 
-- **Downtown Cincinnati** (`models/cincinnati/`): stylized procedural model of downtown and the Ohio River.
-- **gl-matrix**: Brandon Jones and Colin MacKenzie IV, MIT license (see header of `lib/gl-matrix-min.js`).
+- **Downtown Cincinnati** (`models/cincinnati/`): model and texture of downtown and the Ohio River, generated by Claude from a satellite image.
+- **gl-matrix**: I took significant help from calude code for generating the forntend, creating the animation, and specially trouble-shooting bugs. 
